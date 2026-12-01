@@ -1,0 +1,90 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personalised Travel Itinerary</title>
+  <link rel="stylesheet" href="{% static 'planner/style.css' %}">
+  <script defer src="{% static 'planner/map.js' %}"></script>
+</head>
+<body>
+<header><h1>Personalised Travel Itinerary</h1><a href="{% url 'admin:index' %}">Admin</a></header>
+<main class="layout" data-map-key="{{ map_key }}" data-map-id="{{ map_id }}"
+      data-road-preview="{{ road_preview|yesno:'true,false' }}">
+  <section class="map-panel" aria-label="Route map">
+    <div id="google-map" hidden></div>
+    <div id="schematic" aria-label="Coordinate preview"></div>
+    <p id="map-status" role="status">Coordinate preview. Add places or load the demo.</p>
+  </section>
+  <aside>
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <section>
+      <h2>Add a place</h2>
+      <form method="post">
+        {% csrf_token %}
+        <label for="{{ form.address.id_for_label }}">{{ form.address.label }}</label>
+        {{ form.address }}{{ form.address.errors }}
+        {% if map_key %}<button id="geocode" type="button" disabled>Find coordinates</button>{% endif %}
+        <div class="coordinates">
+          <div><label for="{{ form.lat.id_for_label }}">Latitude</label>{{ form.lat }}{{ form.lat.errors }}</div>
+          <div><label for="{{ form.long.id_for_label }}">Longitude</label>{{ form.long }}{{ form.long.errors }}</div>
+        </div>
+        <button name="action" value="add">Save place</button>
+      </form>
+    </section>
+    <section>
+      <h2>Saved places</h2>
+      {% if places %}
+      <ul class="places">
+        {% for p in places %}
+        <li><div><strong>{{ p.address }}</strong><small>{{ p.lat|floatformat:4 }}, {{ p.long|floatformat:4 }}</small></div>
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="place" value="{{ p.id }}">
+            <button class="secondary" name="action" value="delete" aria-label="Remove {{ p.address }}">Remove</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <form method="post">{% csrf_token %}<button class="secondary" name="action" value="demo">Load sample itinerary</button></form>
+      {% endif %}
+    </section>
+    {% if places|length > 1 %}
+    <section>
+      <h2>Find a route</h2>
+      <form method="post">
+        {% csrf_token %}
+        <div class="coordinates">
+          <div><label for="start">Start</label><select id="start" name="start">
+            {% for p in places %}<option value="{{ p.id }}"{% if p.id == start %} selected{% endif %}>{{ p.address }}</option>{% endfor %}
+          </select></div>
+          <div><label for="end">End</label><select id="end" name="end">
+            {% for p in places %}<option value="{{ p.id }}"{% if p.id == end %} selected{% endif %}>{{ p.address }}</option>{% endfor %}
+          </select></div>
+        </div>
+        <fieldset>
+          <legend>Waypoints</legend>
+          {% for p in places %}
+          <label class="check"><input type="checkbox" data-waypoint name="waypoints" value="{{ p.id }}"{% if p.id in waypoints or p.id == start or p.id == end %} checked{% endif %}> {{ p.address }}</label>
+          {% endfor %}
+        </fieldset>
+        <small>Choose the same start and end for a round trip.</small>
+        <button name="action" value="optimize">Optimize route</button>
+      </form>
+    </section>
+    {% endif %}
+    {% if legs %}
+    <section class="results">
+      <h2>Route segments</h2>
+      <p><strong>{{ total|floatformat:1 }} km</strong> estimated straight-line distance</p>
+      <ol>{% for origin, destination, distance in legs %}
+        <li>{{ origin }} → {{ destination }}<small>{{ distance|floatformat:1 }} km</small></li>
+      {% endfor %}</ol>
+    </section>
+    {% endif %}
+  </aside>
+</main>
+{{ map_data|json_script:"map-data" }}
+</body>
+</html>
